@@ -1,0 +1,20 @@
+name: breathe-hia
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - numpy>=1.26
+  - pandas>=2.2
+  - scipy>=1.11
+  - pyarrow>=14
+  - geopandas>=1.0
+  - shapely>=2.0
+  - pyproj>=3.6
+  - pyogrio>=0.7
+  - pyyaml>=6
+  - requests>=2.31
+  - matplotlib>=3.8
+  - pytest
+  - pip
+  - pip:
+      - pygris>=0.1.6   # only for prepare_sfba_blocks.py map layers and geo_source = "pygris"

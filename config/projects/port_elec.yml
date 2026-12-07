@@ -1,0 +1,32 @@
+# config/projects/port_elec.yml
+# Project settings for prepare_exposure_population.py and hia_person.py.
+# Anything left out uses project_defaults in config.py.
+# (Python counterpart of config/projects/port_elec.R; same settings.)
+
+# ---- Prep ------------------------------------------------------------------
+scenarios: null            # null = every scenario folder (baseline, BF-06EP, ...)
+grid_scenario: baseline
+pollutant_cols: {PM25: TotalPM25, NO2: NO2, BC: BC}
+source_labels:
+  PortRelated: Port
+  NonPort: Non-port
+  Unknown_gateway: Unknown gateway
+scenario_labels:           # used for plots and mapping, never in file names
+  baseline: 2018 baseline
+  BF-1EP: 2050 baseline
+  HF-1EP: High fuel price
+  BF-06EP: Low electricity price
+
+# ---- HIA -------------------------------------------------------------------
+# One entry per comparison. reference "counterfactual" gives a baseline burden
+# analysis of the test scenario; otherwise delta = test - reference.
+comparisons:
+  - {reference: counterfactual, test: baseline}
+  - {reference: baseline,       test: BF-1EP}
+  - {reference: BF-1EP,         test: HF-1EP}
+  - {reference: BF-1EP,         test: BF-06EP}
+
+hia_sources: [PortRelated, NonPort, Passenger]   # null = every source in the manifest
+
+# To check the resolved settings, from the repo root:
+#   python -c "import config; print(config.load_project('port_elec'))"

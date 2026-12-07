@@ -1,0 +1,12 @@
+# Data and results are not in git (shared separately; see README)
+data/**
+!data/**/
+!data/**/.gitkeep
+results/**
+!results/.gitkeep
+
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.DS_Store
+.venv/
