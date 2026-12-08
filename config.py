@@ -81,7 +81,7 @@ assert [ca_county_names[f] for f in sfba_fips] == sfba_names, \
 # are built on. Persons are always assigned to BLOCKS in the prep; block groups
 # and tracts are the first 12 / 11 characters of the block GEOID. Baseline
 # outcome rates keep their own geography (tract / county / state).
-analysis_geo = "tract"
+analysis_geo = "block"
 assert analysis_geo in ("tract", "block", "block_group")
 
 # GEOID lengths (state 06 | county 06001 | tract 06001400100 |
