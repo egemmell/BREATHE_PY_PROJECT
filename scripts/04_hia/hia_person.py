@@ -46,13 +46,21 @@ Monte Carlo (identical to hia_person.R, draw for draw):
   - Every summary is a sum WITHIN each draw, followed by percentiles across
     draws (type 7, as R's quantile()). Ratios are taken per draw after summing.
 
+Settings live in the configs; this script keeps only the Monte Carlo settings
+(section A3) and the age bands of each rate source (section B):
+  config.py                       relative risks (rr_table), rr_keys,
+                                  counterfactuals, outcome_min_age
+  config/projects/<project>.yml   comparisons, hia_sources, run_specs
+
 Outputs: <results>/<project>/hia_<analysis_geo>_<timestamp>/
   <reference>_vs_<test>/<source>/
     totals, totals_wide, by_age, by_geo (analysis geography), by_tract
     (block-group and block only), by_rate_geo, by_county, by_race, by_sex,
     cells_long (not for blocks)                                   (.csv)
   totals_all.csv     every comparison x source x run x pollutant
-  hia_config.json    settings, prep folder, comparisons run (hia_config.rds in R)
+  hia_config.json    settings, prep folder, comparisons run, outcome_min_age
+                     (hia_config.rds in R)
+  (every output row records min_age, the minimum age applied to its outcome)
 """
 
 import json
@@ -87,16 +95,15 @@ analysis_geo = C.analysis_geo
 pollutants = list(cfg["pollutant_cols"])   # exposure column names, e.g. PM25, NO2, BC
 cf_name = "counterfactual"                 # reference name for a baseline burden analysis
 
-# ---- A2. Pollutants: RR table key and counterfactual -------------------------
-# rr_keys: pollutant -> exposure name in rr_table. Kept as "TotalPM25" so seeds
-# (and results) match earlier runs of the pipeline.
-rr_keys = {"PM25": "TotalPM25", "NO2": "NO2", "BC": "BC"}
-counterfactuals = {"PM25": 0.0, "NO2": 0.0, "BC": 0.0}   # burden analyses only
+# ---- A2. Pollutants: RR keys and counterfactuals (config.py) -----------------
+rr_keys = C.rr_keys
+counterfactuals = C.counterfactuals
 
 if set(pollutants) - set(rr_keys):
-    stop("No rr_keys entry for pollutant(s): " + ", ".join(sorted(set(pollutants) - set(rr_keys))))
+    stop("No rr_keys entry in config.py for pollutant(s): " + ", ".join(sorted(set(pollutants) - set(rr_keys))))
 if set(pollutants) - set(counterfactuals):
-    stop("No counterfactual for pollutant(s): " + ", ".join(sorted(set(pollutants) - set(counterfactuals))))
+    stop("No counterfactual in config.py for pollutant(s): "
+         + ", ".join(sorted(set(pollutants) - set(counterfactuals))))
 
 # ---- A3. Monte Carlo ----------------------------------------------------------
 seed = 2024
@@ -218,43 +225,34 @@ age_lookups = {
     "CDC Wonder": _lookup(_wonder),
     "CDC Places": _lookup(lambda a: "18 plus" if a >= 18 else None),
     "CHIS_granular": _lookup(_chis_gran),
+    # Children's and adults' CHIS bands separately, so a children's run does not
+    # count adults as persons without a rate (and vice versa)
+    "CHIS_child_granular": _lookup(lambda a: "0 to 4" if a <= 4 else "5 to 17" if a <= 17 else None),
+    "CHIS_adult_granular": _lookup(lambda a: None if a < 18 else "18 to 64" if a <= 64 else "65 plus"),
     "CHIS_adult_aggregate": _lookup(lambda a: "18 plus" if a >= 18 else None),
     "CHIS_child_aggregate": _lookup(lambda a: "0 to 17" if a <= 17 else None),
     "HCAi": _lookup(lambda a: "0 to 17" if a <= 17 else None),
 }
 
 # =============================================================================
-# C. Risk ratios
+# C. Relative risks (rr_table in config.py)
 # =============================================================================
 
-rr_table = pd.DataFrame([
-    ("NO2", "All-cause mortality", 1.04, 1.01, 1.06, 10),
-    ("BC", "All-cause mortality", 1.02, 1.00, 1.04, 1),
-    ("TotalPM25", "All-cause mortality", 1.03, 1.01, 1.05, 5),
-    ("NO2", "Ischemic heart disease mortality", 1.05, 1.03, 1.08, 10),
-    ("BC", "Ischemic heart disease mortality", 1.05, 0.99, 1.11, 1),
-    ("TotalPM25", "Ischemic heart disease mortality", 1.07, 1.04, 1.10, 5),
-    ("NO2", "Lung cancer mortality", 1.04, 1.01, 1.07, 10),
-    ("BC", "Lung cancer mortality", 1.02, 0.88, 1.19, 1),
-    ("TotalPM25", "Lung cancer mortality", 1.06, 0.99, 1.13, 5),
-    ("NO2", "Current asthma prevalence (children)", 1.12, 1.02, 1.23, 10),       # active asthma RR
-    ("BC", "Current asthma prevalence (children)", 1.25, 0.98, 1.59, 1),         # active asthma RR
-    ("NO2", "Asthma incidence (children)", 1.05, 0.99, 1.12, 10),                # asthma onset RR
-    ("BC", "Asthma incidence (children)", 1.11, 0.94, 1.31, 1),                  # asthma onset RR
-    ("TotalPM25", "Asthma incidence (children)", 1.33, 0.90, 1.98, 5),           # asthma onset RR
-    ("NO2", "Asthma incidence (adults)", 1.10, 1.01, 1.21, 10),                  # adult asthma onset RR
-    ("NO2", "Acute lower respiratory infection (children)", 1.09, 1.03, 1.16, 10),
-    ("BC", "Acute lower respiratory infection (children)", 1.30, 0.78, 2.18, 1),
-], columns=["exposure", "otcm_nm", "rr_central", "rr_lower", "rr_upper", "increment"])
+rr_table = pd.DataFrame(C.rr_table, columns=C.rr_columns)
+miss = [c for c in ["exposure", "otcm_nm", "rr_central", "rr_lower", "rr_upper", "increment"]
+        if c not in rr_table.columns]
+if miss:
+    stop("rr_table in config.py lacks column(s): " + ", ".join(miss))
+if rr_table.duplicated(["exposure", "otcm_nm"]).any():
+    stop("rr_table in config.py has duplicated exposure x outcome rows.")
 rr_table["increment"] = rr_table["increment"].astype(float)
 rr_table["beta_central"] = np.log(rr_table["rr_central"]) / rr_table["increment"]
 rr_table["beta_lower"] = np.log(rr_table["rr_lower"]) / rr_table["increment"]
 rr_table["beta_upper"] = np.log(rr_table["rr_upper"]) / rr_table["increment"]
 
 # =============================================================================
-# C2. Minimum age for adult-derived RRs
+# C2. Minimum age for adult-derived RRs (outcome_min_age in config.py)
 # =============================================================================
-# Set in config.py (outcome_min_age), the same value the app uses.
 
 
 def apply_min_age(pop, otcm, age_lkp, tag):
@@ -275,43 +273,46 @@ def apply_min_age(pop, otcm, age_lkp, tag):
 
 
 # =============================================================================
-# D. Run specifications (one health outcome definition per run)
+# D. Run specifications (run_specs in the project config)
 #
-# rate_source: baseline-rate data source (the `source` column of all_outcomes).
-# q_flags: q_flag values of the baseline-rate cells used in the run
-# (0 reliable, 1 suppressed/imputed, 2 unstable, 3 no estimate).
+# One health outcome definition per run. rate_source: baseline-rate data source
+# (the `source` column of all_outcomes). q_flags: q_flag values of the
+# baseline-rate cells used in the run (0 reliable, 1 suppressed/imputed,
+# 2 unstable, 3 no estimate).
 # =============================================================================
 
-run_specs = [
-    dict(run_id="run_01", otcm_nm="All-cause mortality", rate_source="USALEEP", geolevl="tract",
-         age_lookup_key="USALEEP", strata=[], q_flags=[0],
-         label="All-cause mortality | USALEEP | tract | age"),
-    dict(run_id="run_02", otcm_nm="All-cause mortality", rate_source="IHME", geolevl="county",
-         age_lookup_key="IHME", strata=[], q_flags=[0],
-         label="All-cause mortality | IHME | county | age"),
-    dict(run_id="run_11s2", otcm_nm="Current asthma prevalence (children)", rate_source="CHIS", geolevl="county",
-         age_lookup_key="CHIS_child_aggregate", strata=[], q_flags=[0, 1, 2],
-         label="Child asthma | CHIS | county | 0-17 | incl. imputed + unstable"),
-    dict(run_id="run_14s", otcm_nm="Ischemic heart disease mortality", rate_source="CDC Wonder", geolevl="county",
-         age_lookup_key="CDC Wonder", strata=[], q_flags=[0, 1, 2],
-         label="IHD | CDC Wonder | county | age | incl. imputed + unstable"),
-    dict(run_id="run_18", otcm_nm="Lung cancer mortality", rate_source="IHME", geolevl="county",
-         age_lookup_key="IHME", strata=[], q_flags=[0],
-         label="Lung cancer | IHME | county | age"),
-    dict(run_id="run_22", otcm_nm="Acute lower respiratory infection (children)", rate_source="HCAi",
-         geolevl="county", age_lookup_key="HCAi", strata=[], q_flags=[0],
-         label="ALRI | HCAi | county | 0-17"),
-    dict(run_id="run_24", otcm_nm="Asthma incidence (children)", rate_source="IHMEGBD", geolevl="state",
-         age_lookup_key="IHMEGBDc", strata=[], q_flags=[0],
-         label="Child asthma incidence | IHMEGBD | state | age"),
-    dict(run_id="run_25", otcm_nm="Asthma incidence (adults)", rate_source="IHMEGBD", geolevl="state",
-         age_lookup_key="IHMEGBDa", strata=[], q_flags=[0],
-         label="Adult asthma incidence | IHMEGBD | state | age"),
-    # Other runs with different strata (e.g. strata=["race_grp"], ["sex_grp"]) may be added.
-]
+cfg["run_specs"] = [r for r in (cfg["run_specs"] or []) if r]
+if not cfg["run_specs"]:
+    stop(f"No run_specs in config/projects/{project}.yml (all commented out?).")
+
+need_run = ["run_id", "otcm_nm", "rate_source", "geolevl", "age_lookup_key", "q_flags", "label"]
+run_specs = []
+for r in cfg["run_specs"]:
+    miss = [k for k in need_run if k not in r]
+    if miss:
+        stop(f"run_specs entry {r.get('run_id', '(no run_id)')} lacks: {', '.join(miss)}")
+    q = r["q_flags"]
+    run_specs.append({
+        "run_id": str(r["run_id"]), "otcm_nm": str(r["otcm_nm"]), "rate_source": str(r["rate_source"]),
+        "geolevl": str(r["geolevl"]), "age_lookup_key": str(r["age_lookup_key"]),
+        "strata": [str(x) for x in (r.get("strata") or [])],
+        "q_flags": [int(x) for x in (q if isinstance(q, (list, tuple)) else [q])],
+        "label": str(r["label"])})
 
 assert all(len(r["q_flags"]) > 0 for r in run_specs), "Every run needs at least one q_flag"
 assert len({r["run_id"] for r in run_specs}) == len(run_specs), "run_id values must be unique"
+bad = sorted({r["age_lookup_key"] for r in run_specs} - set(age_lookups))
+if bad:
+    stop(f"run_specs: unknown age_lookup_key(s) {', '.join(bad)}\n  Available: {', '.join(age_lookups)}")
+bad = sorted({r["geolevl"] for r in run_specs} - {"tract", "county", "state"})
+if bad:
+    stop("run_specs: geolevl must be tract, county or state, not " + ", ".join(bad))
+bad = sorted({s for r in run_specs for s in r["strata"]} - {"sex_grp", "race_grp"})
+if bad:
+    stop("run_specs: strata may only be sex_grp and race_grp, not " + ", ".join(bad))
+no_rr = sorted({r["otcm_nm"] for r in run_specs} - set(rr_table["otcm_nm"]))
+if no_rr:
+    warn("run_specs outcome(s) with no relative risk in rr_table (config.py), skipped: " + ", ".join(no_rr))
 
 # =============================================================================
 # E. Core function — person-level change in attributable cases
@@ -462,6 +463,10 @@ def run_hia_person(merged_data, run_row, rr_row, pollutant, comp_meta, is_burden
         pop = pop.rename(columns={"sex": "sex_grp"})
     if "race_grp" in active_strata and "race_grp" not in pop.columns:
         pop = pop.rename(columns={"race": "race_grp"})
+    # Missing sex/race codes: "Unknown", so they group like any other value
+    # (an unmatched race gets the Total rate in E4b; an unmatched sex has no rate)
+    for s in active_strata:
+        pop[s] = pop[s].astype(object).where(pop[s].notna(), "Unknown")
 
     if len(pop) == 0:
         msg(tag, " No persons matched age lookup — skipping.")
@@ -693,6 +698,8 @@ def run_hia_person(merged_data, run_row, rr_row, pollutant, comp_meta, is_burden
             "rr_key": rr_row["exposure"],
             "counterfactual": counterfactuals[pollutant] if is_burden else np.nan,
             "q_flags": ",".join(str(q) for q in q_keep),
+            "min_age": (np.nan if C.outcome_min_age.get(otcm) is None
+                        else float(C.outcome_min_age[otcm])),   # NaN = no age restriction
             "n_sim": n_sim,
             "analysis_geo": analysis_geo}
 
@@ -980,7 +987,8 @@ with open(out_dir / "hia_config.json", "w", encoding="utf-8") as fh:
                                   "paths": {k: str(v) for k, v in cfg["paths"].items()}},
                "hia_timestamp": hia_timestamp, "prep_dir": str(prep_dir), "analysis_geo": analysis_geo,
                "comparisons_run": comparisons.to_dict("records"), "rr_keys": rr_keys,
-               "counterfactuals": counterfactuals, "n_sim": n_sim, "seed": seed,
+               "counterfactuals": counterfactuals, "outcome_min_age": C.outcome_min_age,
+               "n_sim": n_sim, "seed": seed,
                "run_specs": run_specs, "rr_table": rr_table.to_dict("records")}, fh, indent=2)
 
 # =============================================================================
