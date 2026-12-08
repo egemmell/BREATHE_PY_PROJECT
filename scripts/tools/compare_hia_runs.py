@@ -57,11 +57,11 @@ project = "port_elec"
 
 # A = reference, B = alternative. For format "hia", dir = the hia_* folder,
 # or None for the newest (B) / second newest (A) hia_* folder of the project.
-run_a = dict(label="R version", format="hia", dir=None)
+run_a = dict(label="R version", format="hia", dir="~/breathe-hia/results/port_elec/hia_tract_20261207_113449")
 # run_a = dict(label="Old scripts", format="legacy",
 #              dir="~/BREATHE/BREATHE_PROJECT/data/output/port_elec/burden_analysis",
 #              tag="baseline_burden", ts=None, transport_run="baseline")
-run_b = dict(label="Python version", format="hia", dir=None)
+run_b = dict(label="Python version", format="hia", dir="~/BREATHE_PY_PROJECT/results/port_elec/hia_tract_20261207_165251")
 
 compare_geo = "tract"   # "tract", "county", or the runs' analysis geography ("block_group", "block")
 
