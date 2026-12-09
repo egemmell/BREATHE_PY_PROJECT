@@ -1,4 +1,4 @@
-name: breathe-hia
+name: sphere
 channels:
   - conda-forge
 dependencies:
@@ -14,7 +14,11 @@ dependencies:
   - pyyaml>=6
   - requests>=2.31
   - matplotlib>=3.8
+  - shiny>=1.2          # app/ (results explorer)
+  - ipyleaflet>=0.19
+  - ipywidgets>=8
   - pytest
   - pip
   - pip:
       - pygris>=0.1.6   # only for prepare_sfba_blocks.py map layers and geo_source = "pygris"
+      - shinywidgets>=0.5   # app/: ipyleaflet maps in Shiny

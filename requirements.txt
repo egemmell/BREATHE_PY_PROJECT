@@ -10,4 +10,8 @@ pyyaml>=6
 requests>=2.31
 matplotlib>=3.8
 pygris>=0.1.6
+shiny>=1.2
+shinywidgets>=0.5
+ipyleaflet>=0.19
+ipywidgets>=8
 pytest
